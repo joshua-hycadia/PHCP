@@ -40,7 +40,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'fix/2.0.1-calculation-integrity']
     tags: ['v*']
   release:
     types: [published]
@@ -99,6 +99,12 @@ jobs:
 
   parity:
     runs-on: ubuntu-latest
+    # Text now checks demand too. Divide the selected models among runners
+    # after sampling so a full comparison fits the job time limit.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
@@ -109,6 +115,7 @@ jobs:
           path: perl-1.6.0
       - name: The Python against PHCP 1.6.0 (Perl), byte for byte
         env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -118,21 +125,22 @@ jobs:
           BIG_GRIDS: '^G(0[5-9][0-9]|1[0-9][0-9])$'
         run: |
           set -e
+          if [[ "$SHARD" == 1/* ]]; then
+            python3 tools/compare_perl.py --perl perl-1.6.0 -v --set examples
+          fi
           # A pull request, and a release (a tag or a published release: the
           # commit main has already checked in full; a run by hand that makes
           # a release likewise), run the sample; a push to main or a run by
           # hand, everything the runner's time allows.
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = release ] || [ "$REF_TYPE" = tag ] || [ -n "$RELEASE_TAG" ]; then
-            python3 tools/compare_perl.py --perl perl-1.6.0 -v --set examples
-            python3 tools/compare_perl.py --perl perl-1.6.0 -v --modes text,json --every 10 \
+            python3 tools/compare_perl.py --perl perl-1.6.0 -v --shard "$SHARD" --modes text,json --every 10 \
               --set models --set models_A --set models_B
-            python3 tools/compare_perl.py --perl perl-1.6.0 -v --modes report,save --every 10 \
+            python3 tools/compare_perl.py --perl perl-1.6.0 -v --shard "$SHARD" --modes report,save --every 10 \
               --skip "$BIG_GRIDS" --set models --set models_A --set models_B
           else
-            python3 tools/compare_perl.py --perl perl-1.6.0 -v --set examples
-            python3 tools/compare_perl.py --perl perl-1.6.0 -v --modes text,json \
+            python3 tools/compare_perl.py --perl perl-1.6.0 -v --shard "$SHARD" --modes text,json \
               --set models --set models_A --set models_B
-            python3 tools/compare_perl.py --perl perl-1.6.0 -v --modes report,save --every 5 \
+            python3 tools/compare_perl.py --perl perl-1.6.0 -v --shard "$SHARD" --modes report,save --every 5 \
               --skip "$BIG_GRIDS" --set models --set models_A --set models_B
           fi
 

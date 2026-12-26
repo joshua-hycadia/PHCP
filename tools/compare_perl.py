@@ -24,6 +24,7 @@
 #                     (default: all four; examples/04_grid1000 only with --all)
 #   --modes LIST      comma list of text,json,report,save,annotate,strict
 #                     (default: text,json,report,save)
+#   --shard I/N   compare part I of N after sampling and exclusions (1-based)
 #   --every N         every Nth model of each set only (a quick sample)
 #   --skip REGEX      leave out the models whose name matches (e.g. the
 #                     largest grids, whose demand search is slow in Perl)
@@ -176,11 +177,12 @@ def main():
     sets, names = [], []
     modes = ['text', 'json', 'report', 'save']
     every, jobs, verbose, everything = 1, os.cpu_count() or 2, False, False
+    part, parts = 1, 1
     skip = None
     i = 0
     while i < len(args):
         a = args[i]
-        if a in ('--perl', '--set', '--modes', '--every', '--skip', '-j'):
+        if a in ('--perl', '--set', '--modes', '--every', '--skip', '--shard', '-j'):
             if i + 1 >= len(args):
                 sys.exit('%s needs a value' % a)
             v = args[i + 1]
@@ -196,6 +198,12 @@ def main():
                 for m in modes:
                     if m not in MODES:
                         sys.exit('unknown mode %s' % m)
+            elif a == '--shard':
+                if not re.fullmatch(r'[1-9][0-9]*/[1-9][0-9]*', v):
+                    sys.exit('--shard needs I/N, starting at 1')
+                part, parts = map(int, v.split('/'))
+                if part > parts:
+                    sys.exit('--shard index exceeds the number of parts')
             elif a == '--skip':
                 skip = re.compile(v)
             elif a == '--every':
@@ -228,6 +236,7 @@ def main():
         paths = [os.path.abspath(n) for n in names if os.path.isfile(n)]
         models = paths + [m for m in models
                           if os.path.splitext(os.path.basename(m))[0] in names]
+    models = models[part - 1::parts]
     if not models:
         sys.exit('no models')
 
