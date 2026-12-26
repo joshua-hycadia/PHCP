@@ -25,7 +25,7 @@ sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(_
 import hardycross as HardyCross
 from hardycross import VERSION, GAMMA_W, solve_model, continuity_error, is_model_error
 from hardycross import validate as _validate
-from hardycross import jsonout
+from hardycross import jsonout, fileio
 
 USAGE = 'usage: phcp [--json] [--strict] [--save] model.phc|- [report.txt|report.pdf] [--report report.pdf] [--annotate out.phc]\n'
 
@@ -91,6 +91,13 @@ def main():
     if model is None:
         die(USAGE)
 
+    try:
+        fileio.check_paths(None if model == '-' else model, report_path, annotate)
+        if save and model != '-':
+            fileio.check_paths(model + '.bak', report_path, annotate)
+    except HardyCross.ModelError as e:
+        fail_out(e)
+
     from hardycross.parse import read_model
     from hardycross.phc import read_string
     try:
@@ -101,6 +108,7 @@ def main():
             net = read_string(text, '.')
         else:
             net = read_model(model)
+            original = net['source_text']
     except Exception as e:
         fail_out(e)
     try:
@@ -118,11 +126,10 @@ def main():
             fail_out(e)
         if annotate is not None:
             try:
-                af = open(annotate, 'w', encoding='utf-8', errors='surrogateescape')
+                with fileio.atomic_write(annotate, encoding='utf-8', errors='surrogateescape') as af:
+                    af.write(sizing.annotate(text, net['sizing']))
             except OSError as e:
                 die('cannot write %s: %s\n' % (annotate, e.strerror), e)
-            with af:
-                af.write(sizing.annotate(text, net['sizing']))
     if net.get('areas'):
         from hardycross import areas
         try:
@@ -142,11 +149,10 @@ def main():
                 die('cannot write %s: %s\n' % (report_path, e.strerror), e)
         else:
             try:
-                rf = open(report_path, 'w', encoding='utf-8', errors='surrogateescape')
+                with fileio.atomic_write(report_path, encoding='utf-8', errors='surrogateescape') as rf:
+                    rf.write(report.write_report(net, ok, name))
             except OSError as e:
                 die('cannot write %s: %s\n' % (report_path, e.strerror), e)
-            with rf:
-                rf.write(report.write_report(net, ok, name))
 
     # --save: the results back into the model file, as comments at its end.
     if save:
@@ -159,33 +165,26 @@ def main():
                 text = model_text(fh.read())
         except OSError as e:
             die('cannot read %s: %s\n' % (model, e.strerror), e)
+        if text != original:
+            fail_out(HardyCross.ModelError('MODEL CHANGED DURING CALCULATION: %s' % model))
         text = text.replace('\r\n', '\n')
         try:
-            out = open(model, 'w', encoding='utf-8', errors='surrogateescape', newline='\n')
+            fileio.save_model(model, results.with_results(text, net, ok), 'utf-8', newline='\n')
         except OSError as e:
             die('cannot write %s: %s\n' % (model, e.strerror), e)
-        with out:
-            out.write(results.with_results(text, net, ok))
 
     if json:
         j = jsonout.results(net, ok, model)
         sys.stdout.write(jsonout.encode(j))
         sys.exit(jsonout.exit_code(j['acceptance'], strict))
-    # Without --json the acceptance is still worked out (with the demand
-    # point only when a report asked for it, as it re-solves the model many
-    # times), so the exit status means the same thing either way.
-    with_demand = 1 if (report_path is not None or strict or save) else 0
-    va = _validate.assess(net, ok, demand=with_demand)['validation']
+    va = _validate.assess(net, ok)['validation']
 
     sys.stdout.write('# PHCP - Python Hydraulic Calculation Program %s\n' % VERSION)
     sys.stdout.write('# converged %s  iterations %d  loops %d  continuity %s\n'
                      % ('yes' if ok else 'NO', net['iters'], len(net['loops']),
                         num('%.4e', continuity_error(net))))
     sys.stdout.write('# units flow %s pressure %s\n' % (net['u_flow'], net['u_pres']))
-    sys.stdout.write('# acceptance %s%s\n'
-                     % (va['acceptance'],
-                        '' if with_demand
-                        else ' (supply demand not assessed: use --strict, --json or a report)'))
+    sys.stdout.write('# acceptance %s\n' % va['acceptance'])
     for ei in range(1, len(net['elems'])):
         e = net['elems'][ei]
         sys.stdout.write('Q %s %s\n' % (e['id'], num('%.4f', e['q'] / net['f_flow'])))

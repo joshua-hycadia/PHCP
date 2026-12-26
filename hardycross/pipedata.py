@@ -14,6 +14,7 @@
 #
 
 import codecs
+import math
 import hashlib
 import os
 import re
@@ -163,6 +164,62 @@ def origin(path=None):
         return 'BUILT-IN'
     return 'BESIDE THE PROGRAM'
 
+def _check_database(text, path):
+    # Check the same bytes we will load, before changing any live table.
+    from . import dbedit
+    keys = {'DATASET': (), 'PIPETYPE': (0,), 'PIPE': (0, 1), 'FIT': (0, 1, 3),
+            'KPRIME': (0,), 'DRYVALVE': (0, 1, 2)}
+    seen = {}
+    for line, row in enumerate(text.split('\n'), 1):
+        if not row.strip() or row.lstrip().startswith('#'):
+            continue
+        kind, *fields = row.rstrip('\r').split('|')
+
+        def invalid(reason):
+            raise ValueError('%s line %d (%s): %s' % (path, line, kind, reason))
+
+        if kind not in keys:
+            invalid('unknown record')
+        if kind == 'DATASET':
+            if not fields or not _true(fields[0].strip()):
+                raise SystemError('database %s has no DATASET line -- add one naming '
+                                  'this data and its date\n' % path)
+            if len(fields) != 2 or not fields[1].strip():
+                invalid('expected name and issue date')
+        elif kind == 'DRYVALVE':
+            if len(fields) != 13 or not all(fields[:3]):
+                invalid('expected 13 fields including maker, model and DN')
+            if fields[5].upper() not in ('FT', 'M', 'CV'):
+                invalid('unknown loss unit')
+            for i in (2, 4, 6, 8):
+                v = fields[i]
+                if (i in (4, 6, 8) and v == 'DASH') or (i == 8 and v == 'LOW'):
+                    continue
+                pattern = r'[0-9]+' if i == 2 else r'(?:[0-9]+\.?[0-9]*|\.[0-9]+)'
+                if not re.fullmatch(pattern, v) or not 0 < float(v) < math.inf:
+                    invalid('invalid field %d: %s' % (i + 1, v))
+        else:
+            # Older pipe types have no roughness column.
+            if kind == 'PIPETYPE' and len(fields) == 5:
+                fields.append('DASH')
+            problem = dbedit.check_row(None, kind, fields)
+            if problem:
+                invalid(problem)
+            for value, (_, typ) in zip(fields, dbedit.TABLE[kind]['cols']):
+                if typ in ('int', 'num', 'num0') and not value.isascii():
+                    invalid('invalid number: %s' % value)
+        key = (kind,) + tuple(fields[i].upper() for i in keys[kind])
+        if key in seen:
+            invalid('duplicate %s from line %d' % (' '.join(key), seen[key]))
+        seen[key] = line
+    if ('DATASET',) not in seen:
+        raise SystemError('database %s has no DATASET line -- add one naming '
+                          'this data and its date\n' % path)
+    for key, line in seen.items():
+        if key[0] == 'PIPE' and ('PIPETYPE', key[1]) not in seen:
+            raise ValueError('%s line %d: unknown pipe type %s' % (path, line, key[1]))
+
+
 def load(path=None):
     global _PIPETYPE, _PIPE, _FIT, _KPRIME, _DRYVALVE, _DATASET, _ISSUED, _PATH, _SHA256
     path = path if path is not None else default_path()
@@ -183,11 +240,12 @@ def load(path=None):
         # as the Perl's die message is.
         raise SystemError('cannot open the pipe and fitting database %s: %s%s\n'
                           % (path, e.strerror or e, extra))
+    text = decode(data)
+    _check_database(text, path)
     _PIPETYPE = {}; _PIPE = {}; _FIT = {}; _KPRIME = {}; _DRYVALVE = {}
     _DATASET = None; _ISSUED = None
     _SHA256 = hashlib.sha256(data).hexdigest()
     _PATH = path
-    text = decode(data)
     # A hash key that is undef is the empty string.
     K = lambda x: '' if x is None else x
     for l in text.split('\n'):
@@ -227,9 +285,6 @@ def load(path=None):
                 'maker': maker, 'model': model, 'dn': dn, 'inch': inch,
                 'eql': eql, 'eql_unit': (unit or '').upper(), 'c': c, 'ref': ref, 'trip': trip,
                 'pmax': pmax, 'status': status, 'source': source, 'note': note or ''}
-    if not _true(_DATASET):
-        raise SystemError('database %s has no DATASET line -- add one naming '
-                          'this data and its date\n' % path)
     return 1
 
 def dataset():   return _DATASET or ''

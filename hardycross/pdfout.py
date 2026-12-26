@@ -554,11 +554,11 @@ def write_pages(streams, path, reg, bold, **meta):
              % (len(obj) + 1, xref)).encode('latin-1'))
 
     try:
-        fh = open(path, 'wb')
+        from .fileio import atomic_write
+        with atomic_write(path, 'wb') as fh:
+            fh.write(out)
     except OSError as e:
         raise CannotWrite(e.errno, e.strerror, path)
-    with fh:
-        fh.write(out)
     return n
 
 # The file could not be opened: an OSError still (errno, strerror, filename),

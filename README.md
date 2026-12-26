@@ -4,7 +4,11 @@ Copyright (c) 2026 Hycadia Pty Ltd.  MIT licence - see LICENSE, which also sets
 out what the licence does NOT cover: the third-party values reproduced in
 `data/`, and Tk.
 
-The latest release is 2.0.0 (`release_notes/v2.0.0.md`): PHCP in Python.
+Changes for [2.0.1](release_notes/v2.0.1.md) include a full demand assessment
+in plain text, checks on edited pipe data and protection for saved models.
+The Hardy Cross equations and iteration order are unchanged.
+
+The first Python release was 2.0.0 (`release_notes/v2.0.0.md`): PHCP in Python.
 The program, the three windows, the packaging and every test suite are
 ported from Perl, and the Python gives the same text, JSON, report, saved
 results and exit status as 1.6.0 on every comparison model and example
@@ -1455,8 +1459,10 @@ solve replaces it.  MODEL is the SHA-256 of the model without the block, so
 results that no longer belong to the model above them can be told; PHCP
 never saves a stale block (the editor saves without one when the last
 calculation was of other text).  CHECK is the SHA-256 of every record
-before it, so `HardyCross::Results::status` tells a block CURRENT, STALE (the
-model edited since), TAMPERED (the block itself edited) or NONE.  A block
+before it.  `hardycross.results.status` checks the model and block (STALE,
+TAMPERED or NONE), then the engine version and recorded database against
+the file on disk (ENGINE_CHANGED, DATABASE_CHANGED or UNVERIFIED).
+CURRENT means these checks passed.  A block
 from a calculation that was not ACCEPTED says NOT FOR DESIGN USE in its
 first line.  `--json` stays, printed to standard
 output for the programs that call PHCP; no JSON file is written.

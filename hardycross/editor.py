@@ -834,18 +834,18 @@ def file_encoding(text):
 
 # write_report_file -- the report of a solved network to a .pdf or .txt file.
 def write_report_file(net, ok, model_path, out):
+    from .fileio import check_paths, atomic_write
+    check_paths(model_path, out)
     if re.search(r'\.pdf\Z', out, re.I):
         report.write_pdf_report(net, ok, model_path, out)
     else:
         # Text mode, as the Perl's open '>': CRLF on Windows, LF elsewhere.
         try:
-            fh = open(out, 'w', encoding='utf-8', errors='surrogateescape')
+            text = report.write_report(net, ok, model_path)
+            with atomic_write(out, encoding=file_encoding(text), errors='surrogateescape') as fh:
+                fh.write(text)
         except OSError as e:
             raise ModelError('CANNOT WRITE %s: %s' % (out, (e.strerror or str(e)).upper()))
-        fh.close()
-        text = report.write_report(net, ok, model_path)
-        with open(out, 'w', encoding=file_encoding(text), errors='surrogateescape') as fh:
-            fh.write(text)
     return 1
 
 

@@ -94,9 +94,10 @@ def block(net, ok, text, encoding=None):
         'DEMAND', da, 'APPROVED', 'YES' if va['acceptance'] == 'ACCEPTED' else 'NO')
     rec('PROGRAM', 'PHCP', 'VERSION', VERSION)
     rec('MODEL', 'SHA256', fingerprint(text if text is not None else (net.get('source_text') or ''), encoding))
-    if pipedata.path():
-        rec('DATABASE', 'NAME', _word(pipedata.dataset()), 'ISSUED', _word(pipedata.issued()),
-            'SHA256', pipedata.sha256())
+    db = net.get('database')
+    if db:
+        rec('DATABASE', 'NAME', _word(db['name']), 'ISSUED', _word(db['issued']),
+            'SHA256', db['sha256'])
     rec('UNITS', 'FLOW', net['u_flow'], 'PRESSURE', net['u_pres'],
         'LENGTH', 'M', 'SIZE', 'MM', 'VELOCITY', 'M/S')
     s = va['solver']
@@ -264,7 +265,27 @@ def status(text):
             break
     if not model:
         return 'TAMPERED'
-    return 'CURRENT' if model == fingerprint(text) else 'STALE'
+    if model != fingerprint(text):
+        return 'STALE'
+    program = next((r.split() for r in recs if r.startswith('//= PROGRAM ')), [])
+    if len(program) != 5 or program[3] != 'VERSION':
+        return 'UNVERIFIED'
+    if program[4] != VERSION:
+        return 'ENGINE_CHANGED'
+    for record in recs:
+        if not record.startswith('//= DATABASE '):
+            continue
+        match = re.search(r' SHA256 ([0-9a-f]{64})$', record)
+        if not match:
+            return 'UNVERIFIED'
+        try:
+            with open(pipedata.path() or pipedata.default_path(), 'rb') as db:
+                current = hashlib.sha256(db.read()).hexdigest()
+        except OSError:
+            return 'UNVERIFIED'
+        if current != match[1]:
+            return 'DATABASE_CHANGED'
+    return 'CURRENT'
 
 #------------------------------------------------------------------------------
 # with_results -- the model text with its results block, fresh, at the end.

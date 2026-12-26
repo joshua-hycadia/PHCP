@@ -16,7 +16,7 @@ import re
 
 from . import (VERSION, GAMMA_W as GW, elem_hf, pipe_velocity,
                outlet_pressure, is_model_error)
-from . import demand, pipedata
+from . import demand
 from . import supplies as _supplies
 from .validate import (assess, extrapolated, ORIF_DP_TOL, EXTRAP_MAX)
 from .report import sym
@@ -243,9 +243,7 @@ def results(net, ok, model, **o):
         'iterations': net.get('iters') or 0,
         'units': units(net),
         'velocity_pressure': TRUE if net['opts'].get('vel_press') else FALSE,
-        'database': ({'name': pipedata.dataset(), 'issued': pipedata.issued(),
-                      'file': pipedata.path(), 'sha256': pipedata.sha256()}
-                     if pipedata.path() else None),
+        'database': net.get('database'),
         'pipes': pipes, 'elements': elems, 'nodes': nodes, 'outlets': outlets,
         'governing': {'id': go['id'], 'margin': r4(gm / up)} if go else None,
         'warnings': list(net.get('warnings') or []), 'errors': [],
@@ -558,8 +556,8 @@ def traceability(net, va):
     return {
         'program': 'PHCP %s' % VERSION, 'version': VERSION,
         'model_sha256': (_results.fingerprint(text) if text is not None else None),
-        'database': ({'name': pipedata.dataset(), 'sha256': pipedata.sha256()}
-                     if pipedata.path() else None),
+        'database': ({k: net['database'][k] for k in ('name', 'sha256')}
+                     if net.get('database') else None),
         'method': 'Darcy-Weisbach' if va['solver']['method'] == 'DW' else 'Hazen-Williams',
         'algorithm': va['solver']['algorithm'],
         'tolerances': {'flow': va['solver']['tol_flow'], 'loop': va['solver']['tol_loop'],

@@ -42,6 +42,7 @@
 #
 
 import hashlib
+import math
 import os
 import re
 import time
@@ -192,12 +193,12 @@ def check_row(db, kind, f, line=None):
             if not re.match(r'^[A-Z0-9_]+\Z', v):
                 return "%s '%s' MUST BE CAPITALS AND DIGITS, WITHOUT SPACES" % (head, v)
         elif typ == 'int':
-            if not (re.match(r'^\d+\Z', v) and _num(v) > 0):
+            if not (re.match(r'^\d+\Z', v) and 0 < _num(v) < math.inf):
                 return "%s '%s' MUST BE A WHOLE NUMBER ABOVE ZERO" % (head, v)
         elif typ in ('num', 'num0'):
             if typ == 'num0' and v == 'DASH':
                 continue
-            if not (re.match(r'^(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\Z', v) and _num(v) > 0):
+            if not (re.match(r'^(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\Z', v) and 0 < _num(v) < math.inf):
                 return ("%s '%s' MUST BE A NUMBER ABOVE ZERO" % (head, v)
                        + (', OR DASH IF NONE IS PUBLISHED' if typ == 'num0' else ''))
     if (kind == 'PIPE' and f[2] != 'DASH' and f[3] != 'DASH'

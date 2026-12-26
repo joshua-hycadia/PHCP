@@ -1280,6 +1280,11 @@ def read_string(text, dir_=None):
     if len(net['nodes']) <= 2 and len(net['elems']) <= 1:
         fail('THE FILE HOLDS NO MODEL: NO NODES AND NO PIPES')
     net['source_text'] = text
+    if pipedata.path():
+        net['database'] = {'name': pipedata.dataset(), 'issued': pipedata.issued(),
+                           'file': pipedata.path(), 'sha256': pipedata.sha256()}
+        net['pipe_types'] = {e['ptype']: pipedata.pipe_type(e['ptype'])
+                             for e in net['elems'][1:] if e.get('ptype')}
     net['phc_text'] = text
     net['phc_units'] = units
     if areas['list']:

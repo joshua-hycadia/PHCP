@@ -301,7 +301,7 @@ def write_report(net, ok, path):
     out += ' %-10s %-40s %-14s %-10s %6s\n' % ('CODE', 'PIPE TYPE', 'STANDARD', 'C', 'PIPES')
     out += thin()
     for k in sorted(used):
-        info = None if k == '(untyped)' else pipedata.pipe_type(k)
+        info = None if k == '(untyped)' else net.get('pipe_types', {}).get(k)
         out += ' %-10s %-40s %-14s %-10s %6d\n' % (k,
             ascii_(info['name']) if info else 'bore entered directly',
             ascii_(info['std']) if info else '-',
@@ -362,16 +362,16 @@ def write_report(net, ok, path):
         # The program's own database is named by its file name alone; one in
         # a team folder or beside the program by its full path and where it
         # came from, so a reader can tell the shared data from a local copy.
-        db = pipedata.path()
+        db = net['database']['file']
         frm = pipedata.origin(db)
         if frm == 'BUILT-IN':
             db = re.sub(r'.*[\\/]', '', db)
         else:
             db = db + ' (' + frm.lower() + ')'
-        iss = pipedata.issued()
+        iss = net['database']['issued']
         notes.append('Pipe dimensions and fitting allowances are taken from the database: '
-                     + pipedata.dataset() + (' (%s)' % iss if iss != '' else '')
-                     + ', file %s, SHA-256 %s.' % (db, pipedata.sha256()))
+                     + net['database']['name'] + (' (%s)' % iss if iss != '' else '')
+                     + ', file %s, SHA-256 %s.' % (db, net['database']['sha256']))
     if [r for e in fitted for r in e['fitres'].get('records') or []
             if re.search(r'14\.11\.1', r.get('doc') or '') and (r.get('dmult') or 1) != 1]:
         notes.append('AS 2118.1 does not state a basis bore for Table 14.11.1. AS 1074 Medium '
@@ -401,7 +401,7 @@ def write_report(net, ok, path):
                      'and on Pn.' % (len(spk), len(inl)))
     for e in [x for x in net['elems'][1:]
               if x['kind'] == 'PIPE' and x.get('ptype') and x.get('c_given')]:
-        tc = pipedata.pipe_type(e['ptype'])['c']
+        tc = net['pipe_types'][e['ptype']]['c']
         if e['c'] != _nv(tc):
             notes.append("Pipe %s: C = %s used in place of %s's C = %s."
                          % (e['id'], _s(e['c']), e['ptype'], _s(tc)))
@@ -1073,7 +1073,7 @@ def cover_sheet(net, ok, path):
         ['Velocity pressure', 'INCLUDED, Cl 14.15' if net['opts'].get('vel_press') else 'NOT INCLUDED'],
         # An empty DATA_SOURCE is printed empty: the Perl's // asks only
         # whether it is defined.
-        ['Pipe data', pipedata.dataset() if uses_db
+        ['Pipe data', net['database']['name'] if uses_db
          else (pj['DATA_SOURCE'] if pj.get('DATA_SOURCE') is not None else 'not stated')],
         ['Program', 'PHCP %s' % VERSION],
     ]

@@ -156,7 +156,11 @@ def first_diff(a, b):
 def compare(perl_dir, model, modes):
     problems = []
     for mode in modes:
-        pl = outputs(['perl', 'phcp.pl'], perl_dir, model, mode)
+        # 2.0.1 assesses demand in plain text too. Ask Perl for the same
+        # assessment, retaining the ordinary command's non-strict exit code.
+        pl = outputs(['perl', 'phcp.pl'], perl_dir, model, 'strict' if mode == 'text' else mode)
+        if mode == 'text' and pl[0] == ('exit', '4'):
+            pl[0] = ('exit', '0')
         py = outputs([sys.executable, 'phcp'], ROOT, model, mode)
         for (label, a), (_, b) in zip(pl, py):
             a = norm(a, perl_dir)

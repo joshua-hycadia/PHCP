@@ -191,13 +191,8 @@ if True:
     PD.load(was)
     shutil.rmtree(d, ignore_errors=True)
 
-print('READ AS THE PERL READ IT (the audit of 20 November 2026)')
+print('DATABASE INPUT CHECKS')
 if True:
-    # The database is user editable, and Perl took whatever a line held: a
-    # short line's missing fields were undef, text where a number belongs
-    # was the number it starts with or 0, a byte that is not UTF-8 was kept
-    # as \xHH.  Each of these stopped the Python with a traceback; each is
-    # checked here against what the Perl gives for the same file.
     import math
     import subprocess
     d = tempfile.mkdtemp()
@@ -218,30 +213,24 @@ if True:
         except BaseException as e:
             return str(e) or 'failed'
 
-    e = loads(b'DRYVALVE|ACME\nDRYVALVE\nPIPETYPE\n|\nXX\n')
-    is_('lines with fields missing still load', e == '')
-    is_('   a DRYVALVE line with nothing after it is listed blank',
-        e == '' and PD.dry_valve_models()[0] == ['', '', ['']])
-    e = loads(b'FIT|AS|E|Elb\xe9w|25|0.8\n')
-    r = R(type='ASAM', dn=25, spec='E') if e == '' else {'records': [{}]}
-    is_('a byte that is not UTF-8 is kept as \\xHH, not refused',
-        e == '' and r['records'][0].get('label') == 'Elb\\xE9w')
-    e = loads(b'FIT|AS|E|Elbow|25|abc\nFIT|AS|T|Tee|25\nFIT|AS|EL|Long|25|1.5x\n')
-    r = R(type='ASAM', dn=25, spec='E,T,EL') if e == '' else {'records': [], 'errors': None}
-    is_('a length that is no number: the number it starts with, or 0',
-        e == '' and r['errors'] == [] and [x['each'] for x in r['records']] == [0, 0, 1.5]
-        and r['total'] == 1.5)
-    e = loads(b'PIPETYPE|ZZ|Name|std|range|abc\nPIPE|ZZ|25|30|27|1\n'
-              b'PIPETYPE|ZY|Name|std|range\nPIPE|ZY|25|30|27|1\n')
-    is_('so is a C that is no number, or is missing',
-        e == '' and [R(type=t, dn=25, spec='E')['total'] for t in ('ZZ', 'ZY')] == [0, 0])
-    e = loads(b'PIPE|ASAM|abc|10|9|1\nFIT|AS|E|Elbow|abc|0.5\n')
-    is_('and a nominal size that is none (size 0: AS 2118.1)',
-        e == '' and R(type='ASAM', dn='abc', spec='E')['total'] == 0.5)
-    e = loads(b'DRYVALVE|TYCO|DPV-1|X|9|2.2|FT|100|S40|5.5|250PSI|CURRENT|src|DASH\n')
-    is_('a dry pipe valve size that is no number sorts as 0',
-        e == '' and [m[2] for m in PD.dry_valve_models() if m[:2] == ['TYCO', 'DPV-1']]
-        == [['X', '65', '80', '100', '150']])
+    for msg, extra in [
+        ('incomplete valve', b'DRYVALVE|ACME'),
+        ('missing pipe type', b'PIPETYPE'),
+        ('duplicate elbow', b'FIT|AS|E|Elbow|25|0.8'),
+        ('missing length', b'FIT|AS|ZZ|Tee|25'),
+        ('invalid length', b'FIT|AS|ZZ|Elbow|25|abc'),
+        ('trailing text', b'FIT|AS|ZZ|Long|25|1.5x'),
+        ('invalid C', b'PIPETYPE|ZZ|Name|std|range|abc'),
+        ('missing C', b'PIPETYPE|ZZ|Name|std|range'),
+        ('invalid size', b'PIPE|ASAM|abc|10|9|1'),
+        ('invalid valve size', b'DRYVALVE|TYCO|DPV-1|X|9|2.2|FT|100|S40|5.5|250PSI|CURRENT|src|DASH'),
+    ]:
+        e = loads(b'\n' + extra + b'\n')
+        is_('reject ' + msg + ' at its source line', 'pipes.dat line ' in e)
+    e = loads(b'\nFIT|AS|ZZ|Elb\xe9w|25|0.8\n')
+    r = PD._FIT['AS']['ZZ']['25'] if not e else {}
+    is_('a byte outside UTF-8 in a label is preserved',
+        not e and r.get('label') == 'Elb\\xE9w')
     e = loads(b'', lambda t: re.sub(rb'(?m)^DATASET\|[^|]*', b'DATASET|0', t))
     is_('a DATASET named 0 is no DATASET (0 is false in Perl)',
         re.search(r'has no DATASET line -- add one naming this data and its date\n\Z', e))

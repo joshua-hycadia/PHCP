@@ -1795,9 +1795,8 @@ def write_buffer(f):
         text = _results_mod.with_results(text, solved['net'], solved['converged'],
                                          editor.file_encoding(text))
     try:
-        # Text mode, as the Perl's open '>': CRLF on Windows, LF elsewhere.
-        with open(f, 'w', encoding=editor.file_encoding(text), errors='surrogateescape') as fh:
-            fh.write(text)
+        from .fileio import save_model
+        save_model(f, text, editor.file_encoding(text))
     except OSError as e:
         # Perl's $!: the reason alone, without errno or the path again
         message('CANNOT WRITE %s: %s' % (f, e.strerror or e), True)
