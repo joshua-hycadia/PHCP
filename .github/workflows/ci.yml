@@ -40,7 +40,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'fix/2.0.1-calculation-integrity']
     tags: ['v*']
   release:
     types: [published]
